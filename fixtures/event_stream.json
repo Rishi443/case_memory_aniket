@@ -1,0 +1,167 @@
+{
+  "source": "fixture",
+  "case_id": "CASE-1001",
+  "events": [
+    {
+      "event_id": "evt-001",
+      "type": "stage.changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "stage",
+        "value": "discovery",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-01T09:00:00Z"
+    },
+    {
+      "event_id": "evt-002",
+      "type": "stage.changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "stage",
+        "value": "prequal",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-01T09:30:00Z"
+    },
+    {
+      "event_id": "evt-003",
+      "type": "stage.changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "stage",
+        "value": "docs",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-01T10:00:00Z"
+    },
+    {
+      "event_id": "evt-004",
+      "type": "condition.status_changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "conditions.COND-INCOME.status",
+        "value": "outstanding",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-01T10:05:00Z"
+    },
+    {
+      "event_id": "evt-005",
+      "type": "condition.status_changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "conditions.COND-APPRAISAL.status",
+        "value": "outstanding",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-01T10:06:00Z"
+    },
+    {
+      "event_id": "evt-006",
+      "type": "doc.received",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "conditions.COND-INCOME.status",
+        "value": "received",
+        "authority_source": "los",
+        "field_class": "hard",
+        "doc_id": "DOC-W2-2025"
+      },
+      "at": "2026-07-02T14:20:00Z"
+    },
+    {
+      "event_id": "evt-007",
+      "type": "condition.status_changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "conditions.COND-INCOME.status",
+        "value": "cleared",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-02T16:00:00Z"
+    },
+    {
+      "event_id": "evt-008",
+      "type": "doc.received",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "conditions.COND-APPRAISAL.status",
+        "value": "received",
+        "authority_source": "los",
+        "field_class": "hard",
+        "doc_id": "DOC-APPRAISAL-01"
+      },
+      "at": "2026-07-03T11:00:00Z"
+    },
+    {
+      "event_id": "evt-009",
+      "type": "rate_lock.set",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "rate_lock.status",
+        "value": "locked",
+        "authority_source": "los",
+        "field_class": "hard",
+        "pinned": true
+      },
+      "at": "2026-07-03T15:00:00Z"
+    },
+    {
+      "event_id": "evt-010",
+      "type": "rate_lock.set",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "rate_lock.rate",
+        "value": 6.375,
+        "authority_source": "los",
+        "field_class": "hard",
+        "pinned": true
+      },
+      "at": "2026-07-03T15:00:00Z"
+    },
+    {
+      "event_id": "evt-011",
+      "type": "rate_lock.set",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "rate_lock.expires_at",
+        "value": "2026-08-01T23:59:59Z",
+        "authority_source": "los",
+        "field_class": "hard",
+        "pinned": true
+      },
+      "at": "2026-07-03T15:00:00Z"
+    },
+    {
+      "event_id": "evt-012",
+      "type": "stage.changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "stage",
+        "value": "underwriting",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-04T09:00:00Z"
+    },
+    {
+      "event_id": "evt-013",
+      "type": "condition.status_changed",
+      "case_id": "CASE-1001",
+      "body": {
+        "path": "conditions.COND-APPRAISAL.status",
+        "value": "cleared",
+        "authority_source": "los",
+        "field_class": "hard"
+      },
+      "at": "2026-07-04T12:00:00Z"
+    }
+  ]
+}

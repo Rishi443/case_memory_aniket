@@ -1,0 +1,47 @@
+{
+  "case_id": "CASE-1001",
+  "as_of": "2026-07-01T10:00:00Z",
+  "source": "los",
+  "snapshot": {
+    "case_id": "CASE-1001",
+    "borrowers": [
+      {
+        "role": "primary",
+        "person_id": "P-7781",
+        "name": "Alex Rivera"
+      }
+    ],
+    "property": {
+      "address_id": "ADDR-442",
+      "occupancy": "primary"
+    },
+    "loan": {
+      "purpose": "purchase",
+      "product": "conventional_30",
+      "amount": 425000,
+      "ltv": 0.8
+    },
+    "stage": "docs",
+    "conditions": [
+      {
+        "condition_id": "COND-INCOME",
+        "status": "outstanding"
+      },
+      {
+        "condition_id": "COND-APPRAISAL",
+        "status": "outstanding"
+      }
+    ],
+    "rate_lock": {
+      "status": "unlocked",
+      "rate": null,
+      "expires_at": null
+    },
+    "prefs": {
+      "rate_type": null,
+      "term": null,
+      "contact_channel": null
+    },
+    "open_questions": []
+  }
+}
