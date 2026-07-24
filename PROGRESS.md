@@ -4,31 +4,37 @@
 |---|---|---|---|
 | M-0 | done | `m-0-1-foundation` | scaffold, §4.1 migrations, fixtures |
 | M-1 | done | `m-0-1-foundation` | commit_fact / recall / forget + §8 tests |
-| M-2 | pending | — | depends M-1 |
+| M-2 | pending | — | depends M-1; M-6 e2e uses test harness ingest until M-2 merges |
 | M-3 | pending | — | depends M-1 |
 | M-4 | pending | — | depends M-1 |
 | M-5 | pending | — | depends M-2 |
-| M-6 | pending | — | depends M-2 + VA≥M4; skippable |
+| M-6 | in progress | `m-6-va-bridge` | Contract A outbox + Contract B recall client |
 | M-7 | pending | — | depends M-3, M-4 |
 
-## Session (2026-07-24)
+## Session (2026-07-24) — M-6
 
-Shipped M-0 + M-1 as two commits on `m-0-1-foundation`. `pytest -q` green (10); `make demo` loads fixture stream via `commit_fact` and prints recall with provenance; `make grep-guard` OK.
+### Acceptance criteria (restated)
+- `ingest/va_outbox.py`: poll VA `events` via `VA_LEDGER_DB`, map to §4.4 with `source=ledger` / `event_id=events.id`, POST batches, set `consumed_at`.
+- `clients/recall_client.py`: httpx `/v1/recall` + `/v1/clarify_plan`, 300ms timeout, `MemoryUnavailable` soft-fail.
+- E2E: ledger `action.completed` → fact with `source=ledger` and `source_ref=action_id`; kill memory mid-run → VA chat still answers from `report_status`.
+- Both suites green when the peer is absent.
 
-### Spec ambiguities encountered
+### Files touched (case-memory)
+- `clients/recall_client.py`, `clients/__init__.py`
+- `ingest/va_outbox.py`
+- `tests/test_m6_va_bridge.py`, `tests/support/memory_app.py`
+- `pyproject.toml` (include `clients*`)
 
-1. **Unclassified paths** (`loan.purpose`, `loan.product`, `property.occupancy`) — §3 only lists hard/link/soft exemplars. Treated as **soft** so chat can fill slot-registry fields.
-2. **Condition path shape** — model shows `conditions[].{condition_id,status}`. Used dotted `conditions.{COND_ID}.status` for event/fact addressing.
-3. **`valid_from` absent from frozen `commit_fact` signature** — as-of / fixture timestamps need controllable time. Added `using_now` / `set_now` clock pin (not a signature change).
-4. **DB connection not in frozen signatures** — SQLite needs a bound connection. Added `bind_connection()` contextvar helper; public `commit_fact`/`recall`/`forget` arg lists match §4.2.
-5. **`forget` vs “never UPDATE value”** — implemented as `DELETE` of all rows for `(case_id, path)` + `op='forget'` tombstone audit (value gone, trail intact).
-6. **Audit op on replace** — `commit` for first live insert; `supersede` when invalidating a live row; one audit row per mutation.
-7. **`source=fixture` authority** — per schema comment (“fixture=source it mimics”), caller supplies mimicked authority; non-fixture sources must match `SOURCE_AUTHORITY`.
+### Peer repo (verified-actions `m-6-memory-bridge`)
+- Vendored `clients/recall_client.py`
+- `api/chat.py` status path tries recall, catches `MemoryUnavailable`, replies from `report_status`
+- `tests/test_memory_degraded.py`
+
+### Spec ambiguities
+1. **VA outbox body → §4.4 path/value** — VA transition events carry no allowlisted path. Mapped `submit_document`/`initiate_rate_lock` terminals via a small default table; `detail.path`/`detail.value` override when present.
+2. **`source_ref=action_id`** — §4.4 body is `{path,value,authority_source}`; added `action_id` so ingest can set `source_ref` to the VA action id (acceptance). Not a §4 schema change.
+3. **Non-terminal transitions** — consumed without POST so the poller does not tight-loop.
+4. **M-2 ingest not merged** — e2e uses `tests/support/memory_app.py` harness implementing `/v1/ingest/events` + `/v1/recall` over `commit_fact`. Swap to production routes when M-2 lands.
 
 ### Blockers
-
-None.
-
-### Parallelization note
-
-After this branch merges, **M-2 / M-3 / M-4** only depend on M-1 and can run in parallel on separate branches.
+- Soft dependency on M-2 for production ingest route (harness covers acceptance meanwhile).

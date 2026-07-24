@@ -11,3 +11,7 @@ demo:
 
 grep-guard:
 	python scripts/grep_guard.py
+
+.PHONY: va-outbox
+va-outbox:
+	python -m ingest.va_outbox
