@@ -182,8 +182,27 @@ def commit_fact(
         conn.commit()
         raise FactRejected(reason)
 
+    # PII redaction hook BEFORE insert (§7): reject SSN/income/credit patterns.
     if source == "chat":
-        value = redact_chat_value(path, value)
+        try:
+            value = redact_chat_value(path, value)
+        except FactRejected as exc:
+            before = _fact_json(_live_fact(conn, case_id, path))
+            _write_audit(
+                conn,
+                fact_id=None,
+                case_id=case_id,
+                op="reject",
+                reason=exc.reason,
+                before=before,
+                after=json.dumps(
+                    {"path": path, "value": "[REDACTED]", "source": source}
+                ),
+                actor=written_by,
+                at=at,
+            )
+            conn.commit()
+            raise
 
     live = _live_fact(conn, case_id, path)
     if live is not None and authority < live.authority:
