@@ -4,31 +4,32 @@
 |---|---|---|---|
 | M-0 | done | `m-0-1-foundation` | scaffold, §4.1 migrations, fixtures |
 | M-1 | done | `m-0-1-foundation` | commit_fact / recall / forget + §8 tests |
-| M-2 | pending | — | depends M-1 |
+| M-2 | done | `m-2-ingest` | POST /v1/ingest/events + fixture adapter + idempotency; pytest 16 green |
 | M-3 | pending | — | depends M-1 |
 | M-4 | pending | — | depends M-1 |
 | M-5 | pending | — | depends M-2 |
 | M-6 | pending | — | depends M-2 + VA≥M4; skippable |
 | M-7 | pending | — | depends M-3, M-4 |
 
-## Session (2026-07-24)
+## Session (2026-07-24) — M-2
 
-Shipped M-0 + M-1 as two commits on `m-0-1-foundation`. `pytest -q` green (10); `make demo` loads fixture stream via `commit_fact` and prints recall with provenance; `make grep-guard` OK.
+### Acceptance criteria
+- `POST /v1/ingest/events` batch endpoint; per-event `{committed|duplicate|rejected}`
+- Dedupe on `(source, event_id)` via `consumed_events` in the same txn as `commit_fact`
+- Event-type → `(path, field_class, authority)` mapping table in config covering every §4.4 type
+- Fixture adapter streams `fixtures/` through the endpoint
+- `test_ingest_idempotent`: same batch twice → identical DB state; second response all `duplicate`
+- Mapping-table coverage test for every §4.4 event type
+- Do not touch `fact_engine` internals
 
-### Spec ambiguities encountered
+### Files touched
+- `ingest/mapping.py`, `ingest/service.py`, `ingest/fixtures.py`, `ingest/__init__.py`
+- `api/main.py`
+- `cli/demo.py`
+- `tests/test_ingest.py`
+- `PROGRESS.md`
 
-1. **Unclassified paths** (`loan.purpose`, `loan.product`, `property.occupancy`) — §3 only lists hard/link/soft exemplars. Treated as **soft** so chat can fill slot-registry fields.
-2. **Condition path shape** — model shows `conditions[].{condition_id,status}`. Used dotted `conditions.{COND_ID}.status` for event/fact addressing.
-3. **`valid_from` absent from frozen `commit_fact` signature** — as-of / fixture timestamps need controllable time. Added `using_now` / `set_now` clock pin (not a signature change).
-4. **DB connection not in frozen signatures** — SQLite needs a bound connection. Added `bind_connection()` contextvar helper; public `commit_fact`/`recall`/`forget` arg lists match §4.2.
-5. **`forget` vs “never UPDATE value”** — implemented as `DELETE` of all rows for `(case_id, path)` + `op='forget'` tombstone audit (value gone, trail intact).
-6. **Audit op on replace** — `commit` for first live insert; `supersede` when invalidating a live row; one audit row per mutation.
-7. **`source=fixture` authority** — per schema comment (“fixture=source it mimics”), caller supplies mimicked authority; non-fixture sources must match `SOURCE_AUTHORITY`.
-
-### Blockers
-
-None.
-
-### Parallelization note
-
-After this branch merges, **M-2 / M-3 / M-4** only depend on M-1 and can run in parallel on separate branches.
+### Spec ambiguities
+1. **Same txn with `commit_fact` owning `conn.commit()`** — insert `consumed_events` before calling `commit_fact`; its commit finalizes both rows. On validation `ValueError`, ingest rolls back the pending consumed insert.
+2. **Mapping `path` vs `body.path`** — fixed for `stage.changed` (`stage`); other types require `body.path`. Conflict → rejected.
+3. **`source=fixture` + `authority_source`** — facts stored as `source=fixture` with mimicked authority (M-1 convention); mapping supplies default authority when `authority_source` absent.

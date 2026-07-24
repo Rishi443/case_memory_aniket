@@ -1,48 +1,12 @@
-"""Load fixtures through commit_fact and print recall with provenance."""
+"""Load fixtures through POST /v1/ingest/events and print recall with provenance."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
+from fastapi.testclient import TestClient
 
-from db import connect, migrate
+from api.main import create_app
 from fact_engine import bind_connection, commit_fact, recall, using_now
-from fact_engine.paths import SOURCE_AUTHORITY, resolve_field_class
-
-ROOT = Path(__file__).resolve().parent.parent
-FIXTURES = ROOT / "fixtures"
-
-
-def _authority_for(body: dict) -> tuple[str, int]:
-    """Fixture events mimic an authority_source; store as source=fixture with that authority."""
-    mimicked = body.get("authority_source", "los")
-    return "fixture", SOURCE_AUTHORITY[mimicked]
-
-
-def load_event_stream(conn) -> str:
-    stream = json.loads((FIXTURES / "event_stream.json").read_text())
-    case_id = stream["case_id"]
-    for event in stream["events"]:
-        body = event["body"]
-        path = body["path"]
-        field_class = body.get("field_class") or resolve_field_class(path)
-        source, authority = _authority_for(body)
-        pinned_until = None
-        if body.get("pinned"):
-            pinned_until = body.get("pinned_until") or "9999-12-31T23:59:59Z"
-        with using_now(event["at"]):
-            commit_fact(
-                case_id,
-                path,
-                body["value"],
-                field_class,
-                source,
-                authority,
-                event["event_id"],
-                written_by="fixtures/event_stream",
-                pinned_until=pinned_until,
-            )
-    return case_id
+from ingest.fixtures import stream_fixtures_to_ingest
 
 
 def load_case_snapshot_prefs(case_id: str) -> None:
@@ -61,20 +25,24 @@ def load_case_snapshot_prefs(case_id: str) -> None:
 
 
 def main() -> None:
-    conn = connect(":memory:")
-    migrate(conn)
-    with bind_connection(conn):
-        case_id = load_event_stream(conn)
-        load_case_snapshot_prefs(case_id)
-        result = recall(case_id)
-        print(f"case_id={result.case_id} facts={len(result.facts)}")
-        for item in result.facts:
-            pin = f" pinned_until={item.pinned_until}" if item.pinned_until else ""
-            print(
-                f"  {item.path}={item.value!r} "
-                f"source={item.source} authority={item.authority} "
-                f"ref={item.source_ref} valid_from={item.valid_from}{pin}"
-            )
+    with TestClient(create_app(":memory:")) as client:
+        result = stream_fixtures_to_ingest(client=client)
+        statuses = [r["status"] for r in result["results"]]
+        print(f"ingest committed={statuses.count('committed')} results={len(statuses)}")
+
+        conn = client.app.state.db
+        with bind_connection(conn):
+            case_id = "CASE-1001"
+            load_case_snapshot_prefs(case_id)
+            recalled = recall(case_id)
+            print(f"case_id={recalled.case_id} facts={len(recalled.facts)}")
+            for item in recalled.facts:
+                pin = f" pinned_until={item.pinned_until}" if item.pinned_until else ""
+                print(
+                    f"  {item.path}={item.value!r} "
+                    f"source={item.source} authority={item.authority} "
+                    f"ref={item.source_ref} valid_from={item.valid_from}{pin}"
+                )
 
 
 if __name__ == "__main__":
