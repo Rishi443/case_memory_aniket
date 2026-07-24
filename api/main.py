@@ -1,19 +1,20 @@
-"""case-memory FastAPI surface (§4.3) — M-3 clarify_plan, M-4 facts:propose."""
+"""case-memory FastAPI surface (§4.3) — ingest, clarify_plan, facts:propose."""
 
 from __future__ import annotations
 
+import os
 import sqlite3
-from typing import Any, Callable
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Callable
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from clarify import UnknownIntent, clarify_plan
 from db import connect, migrate
 from fact_engine import FactRejected, bind_connection, commit_fact
 from fact_engine.paths import resolve_field_class
-
-app = FastAPI(title="case-memory", version="0.1.0")
+from ingest.service import process_batch
 
 
 def _default_conn_factory() -> sqlite3.Connection:
@@ -47,61 +48,124 @@ class ProposeFactRequest(BaseModel):
     turn_id: str = Field(..., min_length=1)
 
 
-@app.get("/healthz")
-def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+class IngestEvent(BaseModel):
+    event_id: str
+    type: str
+    case_id: str
+    body: dict[str, Any] = Field(default_factory=dict)
+    at: str | None = None
 
 
-@app.post("/v1/clarify_plan")
-def post_clarify_plan(body: ClarifyPlanRequest) -> dict[str, Any]:
-    conn = get_connection()
-    try:
-        with bind_connection(conn):
-            return clarify_plan(body.case_id, body.intent)
-    except UnknownIntent as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+class IngestBatchRequest(BaseModel):
+    source: str
+    events: list[IngestEvent]
 
 
-@app.post("/v1/facts:propose")
-def post_facts_propose(body: ProposeFactRequest) -> dict[str, Any]:
-    """Chat-authority write path: soft allowlist paths commit at authority 1."""
-    conn = get_connection()
-    try:
-        field_class = resolve_field_class(body.path)
-    except KeyError as exc:
-        raise HTTPException(
-            status_code=400, detail=f"path not on allowlist: {body.path}"
-        ) from exc
+class IngestEventResult(BaseModel):
+    event_id: str
+    status: str  # committed | duplicate | rejected
+    reason: str | None = None
 
-    try:
-        with bind_connection(conn):
-            fact = commit_fact(
-                body.case_id,
-                body.path,
-                body.value,
-                field_class,
-                "chat",
-                1,
-                body.turn_id,
-                "chat-orchestrator",
-            )
-    except FactRejected as exc:
-        # Rejection is demo material; surface as 409 with audit already written.
-        raise HTTPException(
-            status_code=409,
-            detail={"rejected": True, "reason": exc.reason},
-        ) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return {
-        "committed": True,
-        "fact_id": fact.fact_id,
-        "case_id": fact.case_id,
-        "path": fact.path,
-        "value": fact.value,
-        "field_class": fact.field_class,
-        "source": fact.source,
-        "authority": fact.authority,
-        "source_ref": fact.source_ref,
-    }
+class IngestBatchResponse(BaseModel):
+    results: list[IngestEventResult]
+
+
+def _register_routes(app: FastAPI) -> None:
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/v1/ingest/events", response_model=IngestBatchResponse)
+    def ingest_events(body: IngestBatchRequest, request: Request) -> IngestBatchResponse:
+        conn: sqlite3.Connection = getattr(request.app.state, "db", None) or get_connection()
+        try:
+            with bind_connection(conn):
+                raw = process_batch(
+                    conn,
+                    body.source,
+                    [e.model_dump() for e in body.events],
+                    written_by="api/ingest",
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return IngestBatchResponse(results=[IngestEventResult(**r) for r in raw])
+
+    @app.post("/v1/clarify_plan")
+    def post_clarify_plan(body: ClarifyPlanRequest) -> dict[str, Any]:
+        conn = get_connection()
+        try:
+            with bind_connection(conn):
+                return clarify_plan(body.case_id, body.intent)
+        except UnknownIntent as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/v1/facts:propose")
+    def post_facts_propose(body: ProposeFactRequest) -> dict[str, Any]:
+        """Chat-authority write path: soft allowlist paths commit at authority 1."""
+        conn = get_connection()
+        try:
+            field_class = resolve_field_class(body.path)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=400, detail=f"path not on allowlist: {body.path}"
+            ) from exc
+
+        try:
+            with bind_connection(conn):
+                fact = commit_fact(
+                    body.case_id,
+                    body.path,
+                    body.value,
+                    field_class,
+                    "chat",
+                    1,
+                    body.turn_id,
+                    "chat-orchestrator",
+                )
+        except FactRejected as exc:
+            # Rejection is demo material; surface as 409 with audit already written.
+            raise HTTPException(
+                status_code=409,
+                detail={"rejected": True, "reason": exc.reason},
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        return {
+            "committed": True,
+            "fact_id": fact.fact_id,
+            "case_id": fact.case_id,
+            "path": fact.path,
+            "value": fact.value,
+            "field_class": fact.field_class,
+            "source": fact.source,
+            "authority": fact.authority,
+            "source_ref": fact.source_ref,
+        }
+
+
+def create_app(db_path: str | None = None) -> FastAPI:
+    """App bound to a DB path (M-2 tests / demo). Sets connection factory for the lifespan."""
+    path = db_path if db_path is not None else os.environ.get("CASE_MEMORY_DB", ":memory:")
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        conn = connect(path)
+        migrate(conn)
+        application.state.db = conn
+        prev = _conn_factory
+        set_connection_factory(lambda c=conn: c)
+        try:
+            yield
+        finally:
+            set_connection_factory(prev)
+            conn.close()
+
+    application = FastAPI(title="case-memory", version="0.1.0", lifespan=lifespan)
+    _register_routes(application)
+    return application
+
+
+app = FastAPI(title="case-memory", version="0.1.0")
+_register_routes(app)
