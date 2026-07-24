@@ -7,14 +7,19 @@ import sqlite3
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Callable
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from clarify import UnknownIntent, clarify_plan
 from db import connect, migrate
-from fact_engine import FactRejected, bind_connection, commit_fact
+from fact_engine import FactRejected, bind_connection, case_timeline, commit_fact
 from fact_engine.paths import resolve_field_class
 from ingest.service import process_batch
+
+UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 
 
 def _default_conn_factory() -> sqlite3.Connection:
@@ -90,6 +95,16 @@ def _register_routes(app: FastAPI) -> None:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return IngestBatchResponse(results=[IngestEventResult(**r) for r in raw])
+
+    @app.get("/v1/cases/{case_id}/timeline")
+    def get_case_timeline(case_id: str, request: Request) -> dict[str, Any]:
+        conn: sqlite3.Connection = getattr(request.app.state, "db", None) or get_connection()
+        with bind_connection(conn):
+            return case_timeline(case_id)
+
+    @app.get("/demo", response_class=HTMLResponse)
+    def demo_ui() -> str:
+        return (UI_DIR / "timeline.html").read_text(encoding="utf-8")
 
     @app.post("/v1/clarify_plan")
     def post_clarify_plan(body: ClarifyPlanRequest) -> dict[str, Any]:

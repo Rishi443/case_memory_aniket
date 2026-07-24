@@ -7,9 +7,40 @@
 | M-2 | done | `m-2-ingest` | POST /v1/ingest/events + fixture adapter + idempotency; merged to main |
 | M-3 | done | `m-3-4-behavior` | clarify_plan + SLOT_REGISTRY; test_clarify_ladder |
 | M-4 | done | `m-3-4-behavior` | facts:propose + PII redactor; HTTP hard-reject |
-| M-5 | pending | — | depends M-2 (now merged) |
+| M-5 | done | `m-5-timeline-ui` | timeline API + provenance demo UI |
 | M-6 | done | `m-6-va-bridge` | merged to main; can swap harness for production ingest |
-| M-7 | pending | — | depends M-3, M-4 |
+| M-7 | pending | — | depends M-3, M-4 (merged) — ready to start |
+
+## Session (2026-07-24) — M-5
+
+Branch `m-5-timeline-ui` off main (M-2 merged). `pytest -q` green (45); `make grep-guard` OK.
+Verified visually: server + fixture stream + chat/LOS arc → supersession struck through,
+source badges (CHAT/LOS/FIXTURE), pinned markers, audit trail with commit/supersede/reject.
+
+### Acceptance
+
+- `GET /v1/cases/{id}/timeline` → full fact history incl. superseded rows (server-computed
+  `status: live|superseded`) + `fact_audit` trail. Read-only assembly in `fact_engine/timeline.py`.
+- `GET /demo` serves `ui/timeline.html`: renders server-assembled entries verbatim — source
+  badges per source class, strikethrough + dim for superseded, pinned marker, audit ops.
+  Zero business logic client-side (no status computation).
+- Tests: supersession visible (single live per path, superseded rows carry `invalid_at`),
+  provenance on every entry, chat-superseded-by-LOS arc, reject audit visible, pinned marker,
+  badge markup served.
+
+### Files touched
+
+- `fact_engine/timeline.py`, `fact_engine/__init__.py`
+- `api/main.py` (timeline + demo routes)
+- `ui/timeline.html`
+- `tests/test_timeline.py`
+
+### Spec ambiguities
+
+1. **Timeline response shape not frozen** — §4.3 says "fact history incl. superseded (audit view)".
+   Used `{case_id, entries: [fact rows + status], audit: [fact_audit rows]}`.
+2. **UI stack** — case-memory rules freeze Python/FastAPI and forbid new services; demo UI is a
+   single static HTML page served by the existing app at `/demo` (fits §9 iframe/fetch coupling).
 
 ## Session (2026-07-24) — M-2 (merged)
 
