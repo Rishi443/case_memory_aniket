@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>case-memory — fact timeline</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --line: #262b38;
+    --text: #e6e9f0;
+    --muted: #8b93a7;
+    --ledger: #7c5cff;
+    --los: #2f9e6e;
+    --tool: #2f7fb8;
+    --chat: #c98a2b;
+    --fixture: #6b7280;
+    --reject: #d64545;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .controls { padding: 16px 28px; display: flex; gap: 8px; }
+  input {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 14px;
+    width: 220px;
+  }
+  button {
+    background: var(--ledger);
+    border: 0;
+    color: white;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  main { padding: 8px 28px 48px; max-width: 1100px; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 28px 0 12px; }
+  .row {
+    display: grid;
+    grid-template-columns: 170px 90px 1fr;
+    gap: 14px;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    align-items: start;
+  }
+  .row.superseded { opacity: .55; }
+  .row.superseded .value { text-decoration: line-through; }
+  .when { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    color: white;
+  }
+  .badge.ledger { background: var(--ledger); }
+  .badge.los { background: var(--los); }
+  .badge.tool { background: var(--tool); }
+  .badge.chat { background: var(--chat); }
+  .badge.fixture { background: var(--fixture); }
+  .badge.op-reject { background: var(--reject); }
+  .badge.op-forget { background: #444a5a; }
+  .badge.op-commit { background: var(--los); }
+  .badge.op-supersede { background: var(--chat); }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--muted); }
+  .value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; word-break: break-word; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .pin { color: #e8c15a; font-size: 12px; margin-left: 8px; }
+  .tag-superseded {
+    font-size: 11px;
+    color: var(--reject);
+    border: 1px solid var(--reject);
+    border-radius: 999px;
+    padding: 1px 8px;
+    margin-left: 8px;
+  }
+  .tag-live {
+    font-size: 11px;
+    color: var(--los);
+    border: 1px solid var(--los);
+    border-radius: 999px;
+    padding: 1px 8px;
+    margin-left: 8px;
+  }
+  .empty { color: var(--muted); padding: 24px 0; }
+  .reason { color: var(--reject); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>case-memory · fact timeline</h1>
+  <p>provenance-tracked fact history — supersession, source authority, audit trail</p>
+</header>
+
+<div class="controls">
+  <input id="case-input" placeholder="case id, e.g. CASE-1001" value="CASE-1001" />
+  <button id="load-btn">Load timeline</button>
+</div>
+
+<main>
+  <h2>Facts</h2>
+  <div id="facts"></div>
+  <h2>Audit trail</h2>
+  <div id="audit"></div>
+</main>
+
+<script>
+/* Presentation only: renders server-assembled timeline objects verbatim.
+   No status computation, no state-machine knowledge. */
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function sourceBadge(source) {
+  return el("span", "badge " + source, source);
+}
+
+function renderFacts(entries) {
+  const box = document.getElementById("facts");
+  box.replaceChildren();
+  if (!entries.length) {
+    box.append(el("div", "empty", "No facts for this case."));
+    return;
+  }
+  for (const e of entries) {
+    const row = el("div", "row " + e.status);
+
+    const when = el("div", "when", e.valid_from);
+    if (e.invalid_at) when.append(el("div", "meta", "→ " + e.invalid_at));
+
+    const badgeCell = el("div");
+    badgeCell.append(sourceBadge(e.source));
+
+    const body = el("div");
+    const line = el("div");
+    line.append(el("span", "path", e.path + " = "));
+    line.append(el("span", "value", JSON.stringify(e.value)));
+    line.append(el("span", e.status === "live" ? "tag-live" : "tag-superseded", e.status));
+    if (e.pinned_until) line.append(el("span", "pin", "📌 pinned"));
+    body.append(line);
+    body.append(el("div", "meta",
+      "authority " + e.authority + " · " + e.field_class +
+      " · ref " + e.source_ref + " · by " + e.written_by));
+
+    row.append(when, badgeCell, body);
+    box.append(row);
+  }
+}
+
+function renderAudit(audit) {
+  const box = document.getElementById("audit");
+  box.replaceChildren();
+  if (!audit.length) {
+    box.append(el("div", "empty", "No audit rows."));
+    return;
+  }
+  for (const a of audit) {
+    const row = el("div", "row");
+    row.append(el("div", "when", a.at));
+    const badgeCell = el("div");
+    badgeCell.append(el("span", "badge op-" + a.op, a.op));
+    const body = el("div");
+    if (a.reason) body.append(el("div", "reason", a.reason));
+    body.append(el("div", "meta", "actor " + a.actor + (a.fact_id ? " · fact " + a.fact_id : "")));
+    row.append(badgeCell, body);
+    box.append(row);
+  }
+}
+
+async function load() {
+  const caseId = document.getElementById("case-input").value.trim();
+  if (!caseId) return;
+  const resp = await fetch("/v1/cases/" + encodeURIComponent(caseId) + "/timeline");
+  const data = await resp.json();
+  renderFacts(data.entries);
+  renderAudit(data.audit);
+}
+
+document.getElementById("load-btn").addEventListener("click", load);
+document.getElementById("case-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") load();
+});
+load();
+</script>
+</body>
+</html>
