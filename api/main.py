@@ -97,6 +97,11 @@ class TurnRequest(BaseModel):
     turn_id: str | None = None
 
 
+class WikiEnrichRequest(BaseModel):
+    case_id: str
+    title: str = "Mortgage"
+
+
 def _register_routes(app: FastAPI) -> None:
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -149,6 +154,15 @@ def _register_routes(app: FastAPI) -> None:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return result.to_dict()
+
+    @app.post("/v1/enrich/wikipedia")
+    def enrich_wikipedia(body: WikiEnrichRequest) -> dict[str, Any]:
+        """Attach educational context to the graph without writing loan facts."""
+        from ingest.wikipedia import attach_wikipedia_explainer
+
+        return attach_wikipedia_explainer(
+            body.case_id, body.title, graph=_graph_factory()
+        )
 
     @app.post("/v1/ingest/events", response_model=IngestBatchResponse)
     def ingest_events(body: IngestBatchRequest, request: Request) -> IngestBatchResponse:

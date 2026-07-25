@@ -41,6 +41,13 @@ make e2e-ask
 Seeds fixture LOS events for `CASE-1001`, runs a heuristic turn, and asserts
 the reply + loan journey trace.
 
+## Optional educational enrichment
+
+`POST /v1/enrich/wikipedia` can attach a Wikipedia summary to the case graph.
+It appears as an explainer citation in the ask trace, never as LOS truth and
+never as a hard loan fact. Network failures soft-degrade without affecting
+turns or recall.
+
 ## Journey config
 
 Default pack: `journeys/loan.py` (`CASE_MEMORY_JOURNEY=loan`) —
