@@ -1,13 +1,12 @@
-"""case-memory FastAPI surface (§4.3) + orchestrator turn loop."""
+"""case-memory FastAPI surface (§4.3) + orchestrator turn loop + ask UI."""
 
 from __future__ import annotations
 
 import os
 import sqlite3
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator, Callable
-
 from pathlib import Path
+from typing import Any, AsyncIterator, Callable
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -17,6 +16,7 @@ from clarify import UnknownIntent, clarify_plan
 from db import connect, migrate
 from fact_engine import FactRejected, bind_connection, case_timeline, commit_fact, recall
 from fact_engine.paths import resolve_field_class
+from graph.client import GraphClient, get_graph_client
 from ingest.service import process_batch
 from orchestrator import run_turn
 from orchestrator.model import ModelClient, get_default_model
@@ -33,6 +33,7 @@ def _default_conn_factory() -> sqlite3.Connection:
 # Tests / process wiring replace this with a shared connection factory.
 _conn_factory: Callable[[], sqlite3.Connection] = _default_conn_factory
 _model_factory: Callable[[], ModelClient] = get_default_model
+_graph_factory: Callable[[], GraphClient] = get_graph_client
 
 
 def set_connection_factory(factory: Callable[[], sqlite3.Connection]) -> None:
@@ -43,6 +44,11 @@ def set_connection_factory(factory: Callable[[], sqlite3.Connection]) -> None:
 def set_model_factory(factory: Callable[[], ModelClient]) -> None:
     global _model_factory
     _model_factory = factory
+
+
+def set_graph_factory(factory: Callable[[], GraphClient]) -> None:
+    global _graph_factory
+    _graph_factory = factory
 
 
 def get_connection() -> sqlite3.Connection:
@@ -126,9 +132,10 @@ def _register_routes(app: FastAPI) -> None:
 
     @app.post("/v1/turns")
     def post_turn(body: TurnRequest, request: Request) -> dict[str, Any]:
-        """Chat turn loop: recall → model → clarify → propose → reply."""
+        """Chat turn: recall → journey → model → clarify → propose → reply + trace."""
         conn: sqlite3.Connection = getattr(request.app.state, "db", None) or get_connection()
         model = _model_factory()
+        graph = _graph_factory()
         try:
             with bind_connection(conn):
                 result = run_turn(
@@ -137,6 +144,7 @@ def _register_routes(app: FastAPI) -> None:
                     intent=body.intent,
                     model=model,
                     turn_id=body.turn_id,
+                    graph=graph,
                 )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -166,6 +174,10 @@ def _register_routes(app: FastAPI) -> None:
     @app.get("/demo", response_class=HTMLResponse)
     def demo_ui() -> str:
         return (UI_DIR / "timeline.html").read_text(encoding="utf-8")
+
+    @app.get("/ask", response_class=HTMLResponse)
+    def ask_ui() -> str:
+        return (UI_DIR / "ask.html").read_text(encoding="utf-8")
 
     @app.post("/v1/clarify_plan")
     def post_clarify_plan(body: ClarifyPlanRequest) -> dict[str, Any]:
@@ -200,7 +212,6 @@ def _register_routes(app: FastAPI) -> None:
                     "chat-orchestrator",
                 )
         except FactRejected as exc:
-            # Rejection is demo material; surface as 409 with audit already written.
             raise HTTPException(
                 status_code=409,
                 detail={"rejected": True, "reason": exc.reason},
