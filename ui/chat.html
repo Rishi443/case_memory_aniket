@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>case-memory — chat turn</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --line: #262b38;
+    --text: #e6e9f0;
+    --muted: #8b93a7;
+    --accent: #2f9e6e;
+    --chat: #c98a2b;
+    --warn: #d64545;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  header {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    gap: 16px;
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header a { color: var(--muted); font-size: 13px; }
+  .layout {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 0;
+    min-height: calc(100vh - 64px);
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+  .chat, .side {
+    padding: 20px 24px;
+  }
+  .side { border-left: 1px solid var(--line); background: #12151c; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  input, button, textarea {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font: inherit;
+  }
+  input { min-width: 160px; }
+  button {
+    cursor: pointer;
+    background: #1e2430;
+  }
+  button.primary { background: var(--accent); border-color: transparent; color: #04140c; font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #log {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 360px;
+    max-height: 60vh;
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    margin-bottom: 12px;
+  }
+  .bubble {
+    max-width: 90%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    white-space: pre-wrap;
+  }
+  .bubble.user { align-self: flex-end; background: #243047; }
+  .bubble.bot { align-self: flex-start; background: #1a2220; border: 1px solid #2a3b34; }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  textarea { width: 100%; min-height: 70px; resize: vertical; }
+  .fact {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #2a3142;
+    color: var(--chat);
+    margin-right: 6px;
+  }
+  .badge.los, .badge.ledger, .badge.fixture { color: #7ddeb5; }
+  .err { color: var(--warn); font-size: 13px; }
+  h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>case-memory chat</h1>
+  <p style="margin:0;color:var(--muted);font-size:13px">turn loop → recall / clarify / propose</p>
+  <a href="/demo">timeline</a>
+</header>
+<div class="layout">
+  <section class="chat">
+    <div class="row">
+      <input id="caseId" value="CASE-1001" placeholder="case_id" />
+      <span id="modelTag" class="meta"></span>
+    </div>
+    <div id="log" aria-live="polite"></div>
+    <textarea id="msg" placeholder="e.g. I want a fixed rate for a purchase"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="sendBtn" class="primary" type="button">Send turn</button>
+      <span id="status" class="meta"></span>
+    </div>
+    <p id="err" class="err"></p>
+  </section>
+  <aside class="side">
+    <h2>LIVE RECALL</h2>
+    <div id="recall"></div>
+    <h2 style="margin-top:20px">LAST TURN</h2>
+    <pre id="trace" style="white-space:pre-wrap;font-size:12px;color:var(--muted);margin:0"></pre>
+  </aside>
+</div>
+<script>
+const logEl = document.getElementById("log");
+const recallEl = document.getElementById("recall");
+const traceEl = document.getElementById("trace");
+const errEl = document.getElementById("err");
+const statusEl = document.getElementById("status");
+const modelTag = document.getElementById("modelTag");
+
+function caseId() { return document.getElementById("caseId").value.trim(); }
+
+function bubble(role, text, meta) {
+  const div = document.createElement("div");
+  div.className = "bubble " + role;
+  div.textContent = text;
+  if (meta) {
+    const m = document.createElement("div");
+    m.className = "meta";
+    m.textContent = meta;
+    div.appendChild(m);
+  }
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function renderRecall(facts) {
+  recallEl.innerHTML = "";
+  if (!facts || !facts.length) {
+    recallEl.innerHTML = '<p class="meta">No live facts.</p>';
+    return;
+  }
+  for (const f of facts) {
+    const el = document.createElement("div");
+    el.className = "fact";
+    const badge = document.createElement("span");
+    badge.className = "badge " + (f.source || "");
+    badge.textContent = (f.source || "?").toUpperCase();
+    el.appendChild(badge);
+    el.appendChild(document.createTextNode(
+      `${f.path} = ${JSON.stringify(f.value)} · auth=${f.authority} · ${f.source_ref}`
+    ));
+    recallEl.appendChild(el);
+  }
+}
+
+async function refreshRecall() {
+  const r = await fetch(`/v1/recall?case_id=${encodeURIComponent(caseId())}`);
+  const body = await r.json();
+  renderRecall(body.facts || []);
+}
+
+async function sendTurn() {
+  errEl.textContent = "";
+  const message = document.getElementById("msg").value.trim();
+  if (!message) return;
+  bubble("user", message);
+  document.getElementById("msg").value = "";
+  statusEl.textContent = "thinking…";
+  document.getElementById("sendBtn").disabled = true;
+  try {
+    const resp = await fetch("/v1/turns", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({ case_id: caseId(), message })
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.detail || JSON.stringify(body));
+    modelTag.textContent = "model=" + body.model;
+    bubble("bot", body.reply, `intent=${body.intent} · turn=${body.turn_id}`);
+    renderRecall(body.recall || []);
+    traceEl.textContent = JSON.stringify({
+      intent: body.intent,
+      clarify: body.clarify,
+      proposes: body.proposes
+    }, null, 2);
+    statusEl.textContent = "";
+  } catch (e) {
+    errEl.textContent = String(e);
+    statusEl.textContent = "";
+  } finally {
+    document.getElementById("sendBtn").disabled = false;
+  }
+}
+
+document.getElementById("sendBtn").onclick = sendTurn;
+document.getElementById("msg").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTurn(); }
+});
+refreshRecall();
+</script>
+</body>
+</html>

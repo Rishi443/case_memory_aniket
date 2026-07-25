@@ -1,4 +1,4 @@
-.PHONY: api test demo grep-guard
+.PHONY: api test demo chat grep-guard
 
 api:
 	uvicorn api.main:app --host 127.0.0.1 --port 8100 --reload
@@ -8,6 +8,10 @@ test: grep-guard
 
 demo:
 	python -m cli.demo
+
+chat:
+	@echo "Open http://127.0.0.1:8100/chat  (set ANTHROPIC_API_KEY for Claude; else heuristic)"
+	CASE_MEMORY_DB=$${CASE_MEMORY_DB:-case_memory.db} uvicorn api.main:app --host 127.0.0.1 --port 8100
 
 grep-guard:
 	python scripts/grep_guard.py

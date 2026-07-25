@@ -167,6 +167,10 @@ def _register_routes(app: FastAPI) -> None:
     def demo_ui() -> str:
         return (UI_DIR / "timeline.html").read_text(encoding="utf-8")
 
+    @app.get("/chat", response_class=HTMLResponse)
+    def chat_ui() -> str:
+        return (UI_DIR / "chat.html").read_text(encoding="utf-8")
+
     @app.post("/v1/clarify_plan")
     def post_clarify_plan(body: ClarifyPlanRequest) -> dict[str, Any]:
         conn = get_connection()
