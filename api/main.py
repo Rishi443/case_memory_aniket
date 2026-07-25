@@ -1,4 +1,4 @@
-"""case-memory FastAPI surface (§4.3) — ingest, clarify_plan, facts:propose."""
+"""case-memory FastAPI surface (§4.3) + orchestrator turn loop."""
 
 from __future__ import annotations
 
@@ -15,26 +15,34 @@ from pydantic import BaseModel, Field
 
 from clarify import UnknownIntent, clarify_plan
 from db import connect, migrate
-from fact_engine import FactRejected, bind_connection, case_timeline, commit_fact
+from fact_engine import FactRejected, bind_connection, case_timeline, commit_fact, recall
 from fact_engine.paths import resolve_field_class
 from ingest.service import process_batch
+from orchestrator import run_turn
+from orchestrator.model import ModelClient, get_default_model
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 
 
 def _default_conn_factory() -> sqlite3.Connection:
-    conn = connect(":memory:")
+    conn = connect(os.environ.get("CASE_MEMORY_DB", ":memory:"))
     migrate(conn)
     return conn
 
 
 # Tests / process wiring replace this with a shared connection factory.
 _conn_factory: Callable[[], sqlite3.Connection] = _default_conn_factory
+_model_factory: Callable[[], ModelClient] = get_default_model
 
 
 def set_connection_factory(factory: Callable[[], sqlite3.Connection]) -> None:
     global _conn_factory
     _conn_factory = factory
+
+
+def set_model_factory(factory: Callable[[], ModelClient]) -> None:
+    global _model_factory
+    _model_factory = factory
 
 
 def get_connection() -> sqlite3.Connection:
@@ -76,10 +84,63 @@ class IngestBatchResponse(BaseModel):
     results: list[IngestEventResult]
 
 
+class TurnRequest(BaseModel):
+    case_id: str
+    message: str = Field(..., min_length=1)
+    intent: str | None = None
+    turn_id: str | None = None
+
+
 def _register_routes(app: FastAPI) -> None:
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/v1/recall")
+    def get_recall(
+        case_id: str,
+        request: Request,
+        paths: str | None = None,
+        at: str | None = None,
+    ) -> dict[str, Any]:
+        conn: sqlite3.Connection = getattr(request.app.state, "db", None) or get_connection()
+        path_list = [p for p in (paths or "").split(",") if p] or None
+        with bind_connection(conn):
+            result = recall(case_id, paths=path_list, at=at)
+        return {
+            "case_id": result.case_id,
+            "at": result.at,
+            "facts": [
+                {
+                    "path": f.path,
+                    "value": f.value,
+                    "source": f.source,
+                    "authority": f.authority,
+                    "source_ref": f.source_ref,
+                    "valid_from": f.valid_from,
+                    "pinned_until": f.pinned_until,
+                }
+                for f in result.facts
+            ],
+        }
+
+    @app.post("/v1/turns")
+    def post_turn(body: TurnRequest, request: Request) -> dict[str, Any]:
+        """Chat turn loop: recall → model → clarify → propose → reply."""
+        conn: sqlite3.Connection = getattr(request.app.state, "db", None) or get_connection()
+        model = _model_factory()
+        try:
+            with bind_connection(conn):
+                result = run_turn(
+                    body.case_id,
+                    body.message,
+                    intent=body.intent,
+                    model=model,
+                    turn_id=body.turn_id,
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return result.to_dict()
 
     @app.post("/v1/ingest/events", response_model=IngestBatchResponse)
     def ingest_events(body: IngestBatchRequest, request: Request) -> IngestBatchResponse:
