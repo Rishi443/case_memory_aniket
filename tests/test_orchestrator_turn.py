@@ -221,6 +221,12 @@ def test_default_factory_honors_persistent_db(
     assert facts[0].value == "fixed"
 
 
+def test_chat_ui_served(client: TestClient) -> None:
+    resp = client.get("/chat")
+    assert resp.status_code == 200
+    assert "/v1/turns" in resp.text
+
+
 def test_parse_model_json_strips_fences() -> None:
     raw = '```json\n{"intent":"general","propose_facts":[],"reply_draft":"hi"}\n```'
     data = _parse_model_json(raw)

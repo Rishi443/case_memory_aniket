@@ -10,6 +10,50 @@
 | M-5 | done | `m-5-timeline-ui` | timeline API + provenance demo UI |
 | M-6 | done | `m-6-va-bridge` | merged to main; can swap harness for production ingest |
 | M-7 | pending | — | depends M-3, M-4 (merged) — ready to start |
+| M-8 | done | `m-8-orchestrator-turn` | thin chat turn loop + Claude/httpx adapter; 57 tests green |
+
+## Session (2026-07-24) — M-8
+
+### Acceptance
+
+- `POST /v1/turns` runs recall → model extraction → clarify policy → proposed
+  commits → server-grounded reply.
+- Claude is called server-side over the existing `httpx` dependency when
+  `ANTHROPIC_API_KEY` is set; an offline deterministic extractor is used
+  otherwise.
+- The model can only propose allowlisted values. Every write still goes through
+  `fact_engine.commit_fact()` at chat authority; hard fields reject and audit.
+- SSN / income / credit turns route to secure capture before any model call and
+  raw values are never echoed.
+- `GET /v1/recall` exposes the frozen recall contract; `/chat` provides the
+  browser interaction surface and displays recall provenance + turn trace.
+- UI includes no seeded facts. Authoritative state enters through ingest.
+- Ring-1 import grep guard prevents `fact_engine/`, `ingest/`, and `clarify/`
+  from depending on the orchestrator or Claude.
+
+### Files touched
+
+- `orchestrator/{model,turn}.py`, `orchestrator/__init__.py`
+- `api/main.py`, `ui/chat.html`
+- `tests/test_orchestrator_turn.py`
+- `Makefile`, `pyproject.toml`, `README.md`, `PROGRESS.md`
+
+### Spec ambiguities
+
+1. **`POST /v1/turns` is not a frozen §4.3 shape** — added as an orchestrator
+   surface without changing existing frozen endpoints; proposed for a future
+   decision-log entry if it should be frozen.
+2. **Claude-over-httpx keeps the stack freeze** — Anthropic Messages HTTP API
+   via already-pinned `httpx`; no Anthropic SDK and no new service.
+3. **Orchestrator module boundary** — Ring-1 packages (`fact_engine/`,
+   `ingest/`, `clarify/`) must not import orchestrator/Claude; Makefile
+   grep-guard enforces it alongside the facts write-path guard.
+4. **Model-written reply vs provenance rule** — model output is used only for
+   intent / proposals. Factual response text is assembled deterministically
+   from recall and commit outcomes.
+5. **Conversation persistence** — this thin loop is stateless between requests;
+   durable facts persist by `case_id`, while sessions/turn storage remain out
+   of scope because v1 has no frozen schema for them.
 
 ## Session (2026-07-24) — M-5
 
