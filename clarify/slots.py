@@ -26,4 +26,5 @@ PROMPT_HINTS: dict[str, str] = {
     "loan.product": "Which loan product are you considering?",
     "prefs.term": "What loan term (in years) do you prefer?",
     "income": "secure_capture",
+    "prefs.contact_channel": "How should we contact you?",
 }

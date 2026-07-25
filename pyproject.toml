@@ -12,6 +12,7 @@ dependencies = [
     "fastapi==0.115.6",
     "httpx==0.28.1",
     "uvicorn==0.34.0",
+    "neo4j>=5.0,<6",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +22,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["api*", "fact_engine*", "ingest*", "clarify*", "cli*", "db*", "clients*", "orchestrator*"]
+include = ["api*", "fact_engine*", "ingest*", "clarify*", "cli*", "db*", "clients*", "orchestrator*", "graph*", "journeys*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

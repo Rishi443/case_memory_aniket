@@ -1,0 +1,26 @@
+# Memgraph loan journey / interaction graph (M-9).
+# Defaults: no auth. Bolt 7687; Lab UI 3000; logs 7444.
+#
+#   make graph-up
+#   export MEMGRAPH_URL=bolt://localhost:7687
+#   make ask   # or make e2e-ask
+
+services:
+  memgraph:
+    image: memgraph/memgraph:latest
+    container_name: case-memory-memgraph
+    ports:
+      - "7687:7687"
+      - "7444:7444"
+    command: ["--log-level=WARNING"]
+
+  lab:
+    image: memgraph/lab:latest
+    container_name: case-memory-memgraph-lab
+    ports:
+      - "3000:3000"
+    depends_on:
+      - memgraph
+    environment:
+      QUICK_CONNECT_MG_HOST: memgraph
+      QUICK_CONNECT_MG_PORT: "7687"
