@@ -11,6 +11,9 @@ demo:
 
 grep-guard:
 	python scripts/grep_guard.py
+	@# Import boundary: memory core must not depend on the orchestrator / model.
+	@! rg -n --glob 'fact_engine/**' --glob 'ingest/**' --glob 'clarify/**' -e 'orchestrator|anthropic|ANTHROPIC' . \
+		|| (echo "grep-guard FAIL: Ring-1 packages must not import orchestrator/Claude" >&2; exit 1)
 
 .PHONY: va-outbox
 va-outbox:
