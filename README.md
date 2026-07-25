@@ -14,19 +14,34 @@ make demo
 make api
 ```
 
-## Loan journey graph
-
-The optional Memgraph service stores advisory journey steps and interaction
-edges; authoritative loan facts remain in SQLite and are written only through
-`fact_engine.commit_fact()`.
+## Ask
 
 ```bash
+# Optional Memgraph for the loan journey + interaction graph
 make graph-up
 export MEMGRAPH_URL=bolt://localhost:7687
-# Memgraph Lab: http://localhost:3000
+
+# Perplexity-style ask UI with reasoning trace
+make ask
+# → http://127.0.0.1:8100/ask
+
 ```
 
-The default config in `journeys/loan.py` defines
-`discovery → prequal → docs → underwriting → closing`. If Memgraph is absent,
-the graph client soft-degrades and the deterministic journey config remains
-available.
+If `ANTHROPIC_API_KEY` is absent, turns use a deterministic offline extractor.
+`POST /v1/turns` returns a server-assembled `trace.steps` (recall, journey,
+propose, clarify, graph_record). The `/ask` UI only renders that trace.
+
+## Loan e2e
+
+```bash
+make e2e-ask
+# Optional live graph: make graph-up first
+```
+
+Seeds fixture LOS events for `CASE-1001`, runs a heuristic turn, and asserts
+the reply + loan journey trace.
+
+## Journey config
+
+Default pack: `journeys/loan.py` (`CASE_MEMORY_JOURNEY=loan`) —
+discovery → prequal → docs → underwriting → closing.

@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>case-memory — ask</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,550;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #152018;
+    --muted: #5a6b60;
+    --paper: #f3f0e8;
+    --panel: #fffdf8;
+    --line: #d7d2c4;
+    --accent: #1f6f4a;
+    --accent-soft: #d8eee2;
+    --warn: #9b3b2f;
+    --hl: #fff3bf;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--ink);
+    font: 15px/1.55 "IBM Plex Sans", sans-serif;
+    background:
+      radial-gradient(ellipse 80% 50% at 10% -10%, #e4efe7 0%, transparent 55%),
+      radial-gradient(ellipse 60% 40% at 100% 0%, #efe6d4 0%, transparent 50%),
+      var(--paper);
+  }
+  header {
+    padding: 28px 32px 12px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .brand {
+    font-family: Fraunces, Georgia, serif;
+    font-size: clamp(2rem, 4vw, 2.6rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  .lede {
+    margin: 8px 0 0;
+    color: var(--muted);
+    max-width: 36rem;
+  }
+  nav {
+    margin-top: 12px;
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  nav a { color: var(--muted); font-size: 13px; }
+  .shell {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px 32px 40px;
+  }
+  .ask-bar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: stretch;
+    margin-bottom: 18px;
+  }
+  input, button, textarea {
+    font: inherit;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--ink);
+    padding: 12px 14px;
+  }
+  #caseId { width: 160px; }
+  #msg {
+    flex: 1;
+    min-width: 220px;
+    min-height: 48px;
+    resize: vertical;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #f4fff8;
+    border-color: transparent;
+    font-weight: 600;
+    cursor: pointer;
+    padding-inline: 18px;
+  }
+  button.primary:disabled { opacity: 0.55; cursor: default; }
+  .layout {
+    display: grid;
+    grid-template-columns: 1.35fr 0.9fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    header, .shell { padding-inline: 18px; }
+  }
+  .answer {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px 24px;
+    min-height: 220px;
+  }
+  .answer h2 {
+    font-family: Fraunces, Georgia, serif;
+    font-size: 1.15rem;
+    margin: 0 0 10px;
+  }
+  .answer .body {
+    white-space: pre-wrap;
+    font-size: 1.02rem;
+  }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  .err { color: var(--warn); font-size: 13px; margin-top: 8px; }
+  .trace {
+    background: rgba(255,253,248,0.85);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .trace h2 {
+    margin: 0 0 12px;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .step {
+    width: 100%;
+    text-align: left;
+    display: block;
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    transition: background 160ms ease, border-color 160ms ease;
+  }
+  .step:hover, .step.active {
+    background: var(--accent-soft);
+    border-color: #b7d9c6;
+  }
+  .step .kind {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .step .title { font-weight: 600; margin-top: 2px; }
+  .step .summary { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .facts {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fact {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 13px;
+    background: var(--panel);
+    transition: background 180ms ease, box-shadow 180ms ease;
+  }
+  .fact.hl {
+    background: var(--hl);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #ece7db;
+    margin-right: 6px;
+    letter-spacing: 0.03em;
+  }
+  .empty { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="brand">case-memory</h1>
+  <p class="lede">Ask about a loan case. Answers cite authority-ranked memory; the sidebar traces journey-graph reasoning.</p>
+  <nav>
+    <a href="/chat">classic chat</a>
+    <a href="/demo">timeline</a>
+  </nav>
+</header>
+<main class="shell">
+  <div class="ask-bar">
+    <input id="caseId" value="CASE-1001" aria-label="case id" />
+    <textarea id="msg" placeholder="e.g. I want a fixed rate for a purchase" rows="1"></textarea>
+    <button id="sendBtn" class="primary" type="button">Ask</button>
+  </div>
+  <p id="err" class="err"></p>
+  <div class="layout">
+    <section class="answer" aria-live="polite">
+      <h2>Answer</h2>
+      <div id="answerBody" class="body empty">Ask a question to see a grounded reply.</div>
+      <div id="answerMeta" class="meta"></div>
+      <div class="facts" id="factList"></div>
+    </section>
+    <aside class="trace">
+      <h2>Reasoning trace</h2>
+      <div id="steps" class="empty">Trace steps appear after a turn.</div>
+    </aside>
+  </div>
+</main>
+<script>
+const answerBody = document.getElementById("answerBody");
+const answerMeta = document.getElementById("answerMeta");
+const factList = document.getElementById("factList");
+const stepsEl = document.getElementById("steps");
+const errEl = document.getElementById("err");
+let lastTrace = null;
+let lastFacts = [];
+
+function caseId() { return document.getElementById("caseId").value.trim(); }
+
+function renderFacts(facts, highlightPaths) {
+  factList.innerHTML = "";
+  lastFacts = facts || [];
+  const hl = new Set(highlightPaths || []);
+  if (!lastFacts.length) {
+    return;
+  }
+  for (const f of lastFacts) {
+    const el = document.createElement("div");
+    el.className = "fact" + (hl.has(f.path) ? " hl" : "");
+    el.dataset.path = f.path;
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = (f.source || "?").toUpperCase();
+    el.appendChild(badge);
+    el.appendChild(document.createTextNode(
+      `${f.path} = ${JSON.stringify(f.value)} · auth=${f.authority}`
+    ));
+    factList.appendChild(el);
+  }
+}
+
+function renderSteps(trace) {
+  lastTrace = trace;
+  const steps = (trace && trace.steps) || [];
+  stepsEl.innerHTML = "";
+  if (!steps.length) {
+    stepsEl.textContent = "No trace steps.";
+    stepsEl.className = "empty";
+    return;
+  }
+  stepsEl.className = "";
+  steps.forEach((step, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "step";
+    btn.innerHTML =
+      `<div class="kind">${step.kind || ""}</div>` +
+      `<div class="title">${step.title || step.id}</div>` +
+      `<div class="summary">${step.summary || ""}</div>`;
+    btn.onclick = () => selectStep(idx);
+    stepsEl.appendChild(btn);
+  });
+}
+
+function selectStep(idx) {
+  const steps = (lastTrace && lastTrace.steps) || [];
+  const step = steps[idx];
+  [...stepsEl.querySelectorAll(".step")].forEach((el, i) => {
+    el.classList.toggle("active", i === idx);
+  });
+  const paths = (step.highlight || []).filter((h) => !h.includes(":"));
+  const fromRefs = (step.refs || [])
+    .filter((r) => r.path)
+    .map((r) => r.path);
+  renderFacts(lastFacts, paths.concat(fromRefs));
+}
+
+async function ask() {
+  errEl.textContent = "";
+  const message = document.getElementById("msg").value.trim();
+  if (!message) return;
+  document.getElementById("sendBtn").disabled = true;
+  answerBody.className = "body";
+  answerBody.textContent = "Thinking…";
+  try {
+    const resp = await fetch("/v1/turns", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({ case_id: caseId(), message })
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body));
+    answerBody.textContent = body.reply || "";
+    answerMeta.textContent =
+      `intent=${body.intent} · model=${body.model} · graph=${body.graph || "null"} · turn=${body.turn_id}`;
+    renderFacts(body.recall || [], []);
+    renderSteps(body.trace || {steps: []});
+    document.getElementById("msg").value = "";
+  } catch (e) {
+    errEl.textContent = String(e);
+    answerBody.textContent = "";
+  } finally {
+    document.getElementById("sendBtn").disabled = false;
+  }
+}
+
+document.getElementById("sendBtn").onclick = ask;
+document.getElementById("msg").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
+});
+</script>
+</body>
+</html>

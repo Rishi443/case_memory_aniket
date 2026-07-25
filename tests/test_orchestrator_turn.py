@@ -28,8 +28,20 @@ class FakeClaude:
         self.payload = payload
         self.calls: list[dict[str, str]] = []
 
-    def extract(self, *, user_message: str, recall_json: str) -> dict[str, Any]:
-        self.calls.append({"user_message": user_message, "recall_json": recall_json})
+    def extract(
+        self,
+        *,
+        user_message: str,
+        recall_json: str,
+        journey_json: str | None = None,
+    ) -> dict[str, Any]:
+        self.calls.append(
+            {
+                "user_message": user_message,
+                "recall_json": recall_json,
+                "journey_json": journey_json,
+            }
+        )
         return dict(self.payload)
 
 

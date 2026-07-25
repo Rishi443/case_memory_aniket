@@ -34,7 +34,13 @@ Rules:
 class ModelClient(Protocol):
     name: str
 
-    def extract(self, *, user_message: str, recall_json: str) -> dict[str, Any]:
+    def extract(
+        self,
+        *,
+        user_message: str,
+        recall_json: str,
+        journey_json: str | None = None,
+    ) -> dict[str, Any]:
         """Return {intent, propose_facts, reply_draft}."""
 
 
@@ -47,7 +53,19 @@ class ClaudeModel:
     timeout: float = 30.0
     name: str = "claude"
 
-    def extract(self, *, user_message: str, recall_json: str) -> dict[str, Any]:
+    def extract(
+        self,
+        *,
+        user_message: str,
+        recall_json: str,
+        journey_json: str | None = None,
+    ) -> dict[str, Any]:
+        journey_block = ""
+        if journey_json:
+            journey_block = (
+                f"JOURNEY (advisory interaction graph — not authoritative facts):\n"
+                f"{journey_json}\n\n"
+            )
         payload = {
             "model": self.model,
             "max_tokens": 1024,
@@ -57,6 +75,7 @@ class ClaudeModel:
                     "role": "user",
                     "content": (
                         f"RECALL (authoritative memory for this case):\n{recall_json}\n\n"
+                        f"{journey_block}"
                         f"USER MESSAGE:\n{user_message}\n\n"
                         "Return JSON only."
                     ),
@@ -86,7 +105,14 @@ class HeuristicModel:
 
     name: str = "heuristic"
 
-    def extract(self, *, user_message: str, recall_json: str) -> dict[str, Any]:
+    def extract(
+        self,
+        *,
+        user_message: str,
+        recall_json: str,
+        journey_json: str | None = None,
+    ) -> dict[str, Any]:
+        _ = journey_json  # advisory only; heuristic stays deterministic
         msg = user_message.lower()
         intent = "general"
         if any(w in msg for w in ("income", "paystub", "w2", "salary")):
